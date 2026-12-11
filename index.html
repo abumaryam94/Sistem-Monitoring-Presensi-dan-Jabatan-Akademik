@@ -17,6 +17,8 @@
   <!-- html2canvas & jsPDF untuk Export PNG/JPG/PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- SheetJS untuk Impor & Template Excel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -537,6 +539,31 @@
               </button>
             </div>
 
+            <!-- Impor Presensi dari Excel (khusus akun yang dapat mengubah data) -->
+            <div id="rekap-import-wrap" class="hidden pt-3 border-t border-slate-100 space-y-3">
+              <div class="p-4 rounded-2xl border border-amber-200 bg-amber-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                    <i data-lucide="file-up" class="w-4 h-4 text-amber-700"></i>
+                    <span>Impor Presensi dari Excel</span>
+                  </div>
+                  <p class="text-[11px] text-slate-600">Untuk memasukkan banyak data sekaligus, misalnya input presensi yang terlewat berbulan-bulan. Unduh template, isi sesuai format (NIY, Nama, Tanggal, Status), lalu unggah kembali.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <button type="button" onclick="downloadImportTemplate()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 transition cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Unduh Template (.xlsx)</span>
+                  </button>
+                  <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition cursor-pointer">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>Unggah Excel</span>
+                    <input type="file" id="rekap-import-file" accept=".xlsx,.xls" onchange="handleExcelImport(event)" class="hidden">
+                  </label>
+                </div>
+              </div>
+              <div id="rekap-import-result" class="hidden p-3 rounded-xl border text-xs"></div>
+            </div>
+
             <!-- Filter Bar -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-slate-100">
               <div class="relative">
@@ -851,6 +878,23 @@
                   <option value="ALL_SDM">Tampilkan Seluruh SDM Aktif</option>
                 </select>
               </div>
+              <!-- Pengaturan Tanggal Cetak & Tanda Tangan Virtual -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs">
+                <div class="space-y-2">
+                  <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rep-date-today" checked onchange="onPrintDateToggle('rep')" class="w-4 h-4 accent-emerald-700">
+                    <span>Tanggal cetak hari ini (otomatis)</span>
+                  </label>
+                  <input type="date" id="rep-date-custom" disabled onchange="refreshPrintBlocks()" class="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-400">
+                </div>
+                <div class="space-y-2">
+                  <span class="block font-semibold text-slate-700">Tanda tangan virtual (.jpg)</span>
+                  <div class="flex items-center gap-2">
+                    <input type="file" id="rep-sign-file" accept=".jpg,.jpeg,image/jpeg" onchange="handleSignatureUpload(event)" class="flex-1 min-w-0 text-xs file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-brand-50 file:text-brand-800 file:font-bold">
+                    <button type="button" onclick="clearSignature()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer">Hapus</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- Area Pratinjau Surat Laporan -->
@@ -858,9 +902,9 @@
               <div id="report-capture-card" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 sm:p-8 max-w-4xl mx-auto space-y-5">
                 <div class="border-b-2 border-brand-900 pb-4 flex items-center justify-between gap-4">
                   <div>
-                    <p class="text-[11px] font-bold uppercase tracking-widest text-brand-700">Bagian Administrasi Umum &amp; Kepegawaian</p>
+                    <p class="text-[11px] font-bold uppercase tracking-widest text-brand-700">Bagian Administrasi Umum dan Kepegawaian</p>
                     <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">STAI ALI BIN ABI THALIB SURABAYA</h3>
-                    <p class="text-xs text-slate-500">Jl. Sidotopo Kidul No. 51, Surabaya • Email: sdm@stai-ali.ac.id</p>
+                    <p class="text-xs text-slate-500">Jl. Sidotopo Kidul No. 51, Surabaya</p>
                   </div>
                   <div class="text-right shrink-0">
                     <span id="rep-badge-periode" class="px-3 py-1 rounded-xl text-xs font-extrabold bg-brand-950 text-white">TAHUN 2026</span>
@@ -889,15 +933,119 @@
 
                 <div class="pt-4 flex items-end justify-between text-xs text-slate-600">
                   <div>
-                    <p>Dicetak otomatis melalui Sistem Monitoring Presensi SDM.</p>
                     <p id="rep-generated-date" class="text-[11px] text-slate-400 mt-0.5"></p>
                   </div>
                   <div class="text-center">
                     <p>Surabaya, <span id="rep-sign-date"></span></p>
-                    <p class="font-bold text-slate-900 mt-1">Bagian SDM &amp; Kepegawaian</p>
-                    <div class="h-12"></div>
-                    <p id="rep-sign-name" class="font-bold underline text-slate-900">Bagian Kepegawaian</p>
+                    <p class="font-bold text-slate-900 mt-1">Kepala Bagian Administrasi Umum dan Kepegawaian</p>
+                    <div class="h-16 flex items-center justify-center"><img id="rep-sign-img" alt="Tanda tangan" class="max-h-16 max-w-[180px] object-contain hidden"></div>
+                    <p id="rep-sign-name" class="font-bold underline text-slate-900">........</p>
+                    <p id="rep-sign-niy" class="text-slate-900">NIY. ........</p>
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- MENU 7B: LAPORAN PERSONAL / PERORANGAN                              -->
+        <!-- =================================================================== -->
+        <section id="tab-report-personal" class="tab-section hidden fade-in space-y-5">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Generator Laporan Keterlambatan Perorangan</h3>
+                <p class="text-xs text-slate-500">Pilih nama SDM dan bulan, lalu unduh laporan dalam format gambar JPG.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="copyPersonalCaption()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-700 hover:bg-brand-800 text-white shadow-xs transition cursor-pointer"><i data-lucide="copy" class="w-4 h-4"></i><span>Salin Caption WA</span></button>
+                <button type="button" onclick="exportPersonalImage('jpg')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"><i data-lucide="file-image" class="w-4 h-4"></i><span>Simpan JPG</span></button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+              <div class="space-y-2">
+                <div class="relative">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input type="text" id="per-search" oninput="renderPersonalPicker()" placeholder="Cari nama atau NIY..." class="w-full pl-9 pr-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-brand-600">
+                </div>
+                <div id="per-picker-list" class="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100"></div>
+              </div>
+              <div class="space-y-2">
+                <select id="per-month-select" onchange="renderPersonalPreview()" class="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white outline-none">
+                  <option value="01">Bulan Januari</option><option value="02">Bulan Februari</option><option value="03">Bulan Maret</option>
+                  <option value="04">Bulan April</option><option value="05">Bulan Mei</option><option value="06">Bulan Juni</option>
+                  <option value="07">Bulan Juli</option><option value="08">Bulan Agustus</option><option value="09">Bulan September</option>
+                  <option value="10">Bulan Oktober</option><option value="11">Bulan November</option><option value="12">Bulan Desember</option>
+                </select>
+                <div id="per-selected-info" class="p-3 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-900 font-semibold">Belum ada nama dipilih. Klik salah satu nama di daftar.</div>
+              </div>
+            </div>
+            <!-- Pengaturan Tanggal Cetak & Tanda Tangan Virtual -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs">
+                <div class="space-y-2">
+                  <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="per-date-today" checked onchange="onPrintDateToggle('per')" class="w-4 h-4 accent-emerald-700">
+                    <span>Tanggal cetak hari ini (otomatis)</span>
+                  </label>
+                  <input type="date" id="per-date-custom" disabled onchange="refreshPrintBlocks()" class="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-400">
+                </div>
+                <div class="space-y-2">
+                  <span class="block font-semibold text-slate-700">Tanda tangan virtual (.jpg)</span>
+                  <div class="flex items-center gap-2">
+                    <input type="file" id="per-sign-file" accept=".jpg,.jpeg,image/jpeg" onchange="handleSignatureUpload(event)" class="flex-1 min-w-0 text-xs file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-brand-50 file:text-brand-800 file:font-bold">
+                    <button type="button" onclick="clearSignature()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer">Hapus</button>
+                  </div>
+                </div>
+              </div>
+          </div>
+
+          <!-- Area Pratinjau Laporan Perorangan -->
+          <div class="overflow-x-auto pb-4">
+            <div id="personal-capture-card" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 sm:p-8 max-w-4xl mx-auto space-y-5">
+              <div class="border-b-2 border-brand-900 pb-4 flex items-center justify-between gap-4">
+                <div>
+                  <p class="text-[11px] font-bold uppercase tracking-widest text-brand-700">Bagian Administrasi Umum dan Kepegawaian</p>
+                  <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">STAI ALI BIN ABI THALIB SURABAYA</h3>
+                  <p class="text-xs text-slate-500">Jl. Sidotopo Kidul No. 51, Surabaya</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <span id="per-badge-periode" class="px-3 py-1 rounded-xl text-xs font-extrabold bg-brand-950 text-white">JANUARI 2026</span>
+                </div>
+              </div>
+
+              <div class="text-center space-y-1">
+                <h4 class="text-base font-extrabold uppercase text-slate-900">LAPORAN KETERLAMBATAN KEHADIRAN PERORANGAN</h4>
+              </div>
+
+              <table class="text-xs text-slate-800">
+                <tbody>
+                  <tr><td class="pr-3 py-0.5 w-24">Nama</td><td class="pr-2">:</td><td id="per-doc-nama" class="font-bold text-slate-900">-</td></tr>
+                  <tr><td class="pr-3 py-0.5">NIY</td><td class="pr-2">:</td><td id="per-doc-niy" class="font-mono">-</td></tr>
+                  <tr><td class="pr-3 py-0.5">Bulan</td><td class="pr-2">:</td><td id="per-doc-bulan">-</td></tr>
+                  <tr><td class="pr-3 py-0.5">Jumlah Terlambat</td><td class="pr-2">:</td><td id="per-doc-jumlah" class="font-bold text-rose-700">0 Kali</td></tr>
+                </tbody>
+              </table>
+
+              <table class="w-full text-left border-collapse text-xs border border-slate-300">
+                <thead>
+                  <tr class="bg-brand-950 text-white">
+                    <th class="py-2 px-3 border border-slate-300 text-center w-10">No</th>
+                    <th class="py-2 px-3 border border-slate-300">Hari</th>
+                    <th class="py-2 px-3 border border-slate-300">Tanggal Terlambat</th>
+                    <th class="py-2 px-3 border border-slate-300 text-center">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="per-table-body"></tbody>
+              </table>
+
+              <div class="pt-4 flex items-end justify-end text-xs text-slate-600">
+                <div class="text-center">
+                  <p>Tertanda,</p>
+                  <p>Surabaya, <span id="per-sign-date"></span></p>
+                  <p class="font-bold text-slate-900 mt-1">Bagian Administrasi Umum dan Kepegawaian</p>
+                  <div class="h-16 flex items-center justify-center"><img id="per-sign-img" alt="Tanda tangan" class="max-h-16 max-w-[180px] object-contain hidden"></div>
                 </div>
               </div>
             </div>
@@ -2346,22 +2494,20 @@ function styleHeaderRow(sheet, numCols) {
     }
 
     function seedInitialSampleLogs() {
-      return {
-        '2026-01': {
-          '10501039': { '2026-01-06': 'Terlambat', '2026-01-19': 'Terlambat' },
-          '10501051': { '2026-01-12': 'Terlambat' },
-          '10501077': { '2026-01-14': 'Terlambat', '2026-01-27': 'Terlambat', '2026-01-29': 'Terlambat' }
-        },
-        '2026-02': {
-          '10501039': { '2026-02-04': 'Terlambat' },
-          '10501054': { '2026-02-10': 'Terlambat', '2026-02-18': 'Terlambat' },
-          '10501081': { '2026-02-11': 'Terlambat' }
-        },
-        '2026-03': {
-          '10501077': { '2026-03-03': 'Terlambat' },
-          '10501075': { '2026-03-09': 'Terlambat', '2026-03-16': 'Terlambat' }
-        }
-      };
+      return {};
+    }
+
+    // Reset satu kali seluruh data keterlambatan yang sudah tersimpan (menjadi 0)
+    function resetAllLateDataOnce(parsed) {
+      if (parsed && parsed.lateResetV1) return;
+      Object.keys(dailyLogs || {}).forEach(ym => {
+        Object.keys(dailyLogs[ym] || {}).forEach(niy => {
+          Object.keys(dailyLogs[ym][niy] || {}).forEach(ds => {
+            if (dailyLogs[ym][niy][ds] === 'Terlambat') delete dailyLogs[ym][niy][ds];
+          });
+        });
+      });
+      saveToStorage(false);
     }
 
     function loadFromStorage() {
@@ -2383,6 +2529,7 @@ function styleHeaderRow(sheet, numCols) {
           activityLogs = Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [];
           gsheetWebAppUrl = parsed.gsheetWebAppUrl || '';
           selectedYear = parsed.selectedYear || '2026';
+          resetAllLateDataOnce(parsed);
         } else {
           employees = JSON.parse(JSON.stringify(INITIAL_SDM_DATA));
           positionsList = [...DEFAULT_POSITIONS];
@@ -2417,7 +2564,8 @@ function styleHeaderRow(sheet, numCols) {
           customPasswords,
           roleOverrides,
           activityLogs,
-          gsheetWebAppUrl
+          gsheetWebAppUrl,
+          lateResetV1: true
         };
         localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(stateObj));
 
@@ -2626,6 +2774,9 @@ function styleHeaderRow(sheet, numCols) {
 
       items.push({ id: 'kalender', label: 'Kalender & Hari Libur', icon: 'calendar', subtitle: 'Kalender akademik, akhir pekan, hari besar, dan penyesuaian hari kerja' });
       items.push({ id: 'report', label: 'Laporan & Unduh Data', icon: 'file-spreadsheet', subtitle: 'Unduh data dosen terkini, data tendik terkini, serta cetak laporan' });
+      if (perms.canViewAllAttendance) {
+        items.push({ id: 'report-personal', label: 'Laporan Personal / Perorangan', icon: 'file-user', subtitle: 'Cetak laporan keterlambatan per orang beserta rincian tanggal terlambat dalam satu bulan' });
+      }
 
       if (perms.canEditData) {
         items.push({ id: 'sdm', label: 'Manajemen Data SDM', icon: 'users', subtitle: 'Kelola master data NIY, nama, tanggal lahir (DDMM), jabatan, dan status aktif' });
@@ -2706,6 +2857,7 @@ function styleHeaderRow(sheet, numCols) {
       else if (tabId === 'harian') renderHarianMatrix();
       else if (tabId === 'kalender') renderKalenderTab();
       else if (tabId === 'report') renderReportTab();
+      else if (tabId === 'report-personal') renderPersonalReportTab();
       else if (tabId === 'sdm') renderSdmTable();
       else if (tabId === 'profil') renderProfilTab();
       else if (tabId === 'roles') renderRolesManagementTable();
@@ -3417,6 +3569,9 @@ function styleHeaderRow(sheet, numCols) {
     }
 
     function renderRekapTable() {
+      const importWrap = document.getElementById('rekap-import-wrap');
+      const rekapUser = employees.find(e => e.niy === currentUserNiy);
+      if (importWrap && rekapUser) importWrap.classList.toggle('hidden', !getEffectivePermissions(rekapUser).canEditData);
       const tbody = document.getElementById('rekap-table-body');
       if (!tbody) return;
       const list = getFilteredRekapEmployees();
@@ -3841,12 +3996,372 @@ function styleHeaderRow(sheet, numCols) {
       }
 
       const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      document.getElementById('rep-sign-date').textContent = todayStr;
       document.getElementById('rep-generated-date').textContent = `Waktu generate: ${todayStr}`;
-      if (currentEmp) {
-        document.getElementById('rep-sign-name').textContent = currentEmp.nama;
-      }
+      applySignBlock('rep');
     }
+
+    // =========================================================================
+    // 13B. TANGGAL CETAK, TANDA TANGAN VIRTUAL & KEPALA BAUK
+    // =========================================================================
+    let signatureImageData = '';
+
+    function getKepalaBauk() {
+      return employees.find(e => e.aktif !== false && /kepala\s+(bagian\s+administrasi\s+umum\s+dan\s+kepegawaian|bauk)/i.test(e.jabatan || '')) || null;
+    }
+
+    function getPrintDateStr(prefix) {
+      const useToday = document.getElementById(`${prefix}-date-today`)?.checked !== false;
+      const customVal = document.getElementById(`${prefix}-date-custom`)?.value || '';
+      if (!useToday && customVal) return formatIndonesianDate(customVal);
+      return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function applySignBlock(prefix) {
+      const kepala = getKepalaBauk();
+      document.getElementById(`${prefix}-sign-date`).textContent = getPrintDateStr(prefix);
+      const nameEl = document.getElementById(`${prefix}-sign-name`);
+      const niyEl = document.getElementById(`${prefix}-sign-niy`);
+      if (nameEl) nameEl.textContent = kepala ? kepala.nama : '........';
+      if (niyEl) niyEl.textContent = `NIY. ${kepala ? formatNiyDisplay(kepala.niy) : '........'}`;
+      const img = document.getElementById(`${prefix}-sign-img`);
+      if (signatureImageData) { img.src = signatureImageData; img.classList.remove('hidden'); }
+      else { img.removeAttribute('src'); img.classList.add('hidden'); }
+    }
+
+    function refreshPrintBlocks() {
+      if (document.getElementById('rep-sign-date')) applySignBlock('rep');
+      if (document.getElementById('per-sign-date')) applySignBlock('per');
+    }
+
+    function onPrintDateToggle(prefix) {
+      const useToday = document.getElementById(`${prefix}-date-today`).checked;
+      const inp = document.getElementById(`${prefix}-date-custom`);
+      inp.disabled = useToday;
+      if (!useToday && !inp.value) {
+        const d = new Date();
+        inp.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      refreshPrintBlocks();
+    }
+
+    function handleSignatureUpload(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      if (!/\.(jpe?g)$/i.test(file.name) && file.type !== 'image/jpeg') {
+        showToast('Format tanda tangan harus .jpg / .jpeg.', 'error');
+        ev.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        signatureImageData = reader.result;
+        refreshPrintBlocks();
+        showToast('Tanda tangan virtual berhasil ditempelkan.', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearSignature() {
+      signatureImageData = '';
+      ['rep-sign-file', 'per-sign-file'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      refreshPrintBlocks();
+    }
+
+
+    // =========================================================================
+    // 13D. IMPOR PRESENSI DARI EXCEL (MENU REKAP BULANAN)
+    // =========================================================================
+    const IMPORT_STATUS_MAP = {
+      'terlambat': 'Terlambat', 't': 'Terlambat',
+      'izin': 'Izin', 'i': 'Izin',
+      'sakit': 'Sakit', 's': 'Sakit',
+      'cuti': 'Cuti', 'c': 'Cuti',
+      'dinas luar': 'Dinas Luar', 'dl': 'Dinas Luar',
+      'hadir': '', 'h': ''
+    };
+
+    function downloadImportTemplate() {
+      if (!window.XLSX) { showToast('Library Excel belum termuat. Periksa koneksi internet.', 'error'); return; }
+      const aktif = employees.filter(e => e.aktif !== false);
+      const contoh = aktif.slice(0, 2);
+      const y = selectedYear;
+      const rows = [['NIY', 'Nama', 'Tanggal (DD/MM/YYYY)', 'Status']];
+      if (contoh[0]) rows.push([String(contoh[0].niy), contoh[0].nama, `05/01/${y}`, 'Terlambat']);
+      if (contoh[0]) rows.push([String(contoh[0].niy), contoh[0].nama, `12/01/${y}`, 'Terlambat']);
+      if (contoh[1]) rows.push([String(contoh[1].niy), contoh[1].nama, `03/02/${y}`, 'Izin']);
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 14 }, { wch: 42 }, { wch: 22 }, { wch: 14 }];
+      for (let r = 1; r < rows.length; r++) {
+        ['A', 'C'].forEach(c => { const cell = ws[`${c}${r + 1}`]; if (cell) { cell.t = 's'; cell.z = '@'; } });
+      }
+
+      const sdm = [['NIY', 'Nama', 'Kategori', 'Sub-Kategori', 'Jabatan']].concat(
+        aktif.map(e => [String(e.niy), e.nama, e.kategori || '', e.subKategori || '', e.jabatan || '']));
+      const wsSdm = XLSX.utils.aoa_to_sheet(sdm);
+      wsSdm['!cols'] = [{ wch: 14 }, { wch: 42 }, { wch: 10 }, { wch: 20 }, { wch: 40 }];
+
+      const petunjuk = [
+        ['PETUNJUK PENGISIAN TEMPLATE IMPOR PRESENSI'],
+        [''],
+        ['1. Isi data pada sheet "Template Presensi", satu baris untuk satu tanggal per orang.'],
+        ['2. Kolom NIY wajib dan harus sama dengan NIY di sheet "Daftar SDM". Kolom Nama hanya sebagai pengingat.'],
+        ['3. Kolom Tanggal ditulis dengan format DD/MM/YYYY, contoh 05/01/' + y + '. Format tanggal Excel juga diterima.'],
+        ['4. Kolom Status diisi salah satu: Terlambat, Izin, Sakit, Cuti, Dinas Luar, atau Hadir.'],
+        ['5. Status Hadir akan menghapus catatan pada tanggal tersebut (kembali normal).'],
+        ['6. Jika tanggal yang sama sudah ada datanya, data lama akan ditimpa oleh data dari Excel.'],
+        ['7. Hapus baris contoh sebelum mengunggah, lalu unggah melalui tombol "Unggah Excel" di menu Rekap Bulanan Pegawai.']
+      ];
+      const wsHelp = XLSX.utils.aoa_to_sheet(petunjuk);
+      wsHelp['!cols'] = [{ wch: 110 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Template Presensi');
+      XLSX.utils.book_append_sheet(wb, wsSdm, 'Daftar SDM');
+      XLSX.utils.book_append_sheet(wb, wsHelp, 'Petunjuk');
+      XLSX.writeFile(wb, 'Template_Impor_Presensi.xlsx');
+      recordActivity('EXPORT', 'Unduh Template Impor Presensi (.xlsx)', '');
+      showToast('Template impor presensi berhasil diunduh.', 'success');
+    }
+
+    function parseImportDate(val) {
+      if (val === null || val === undefined || val === '') return null;
+      let y, m, d;
+      if (typeof val === 'number') {
+        const p = XLSX.SSF.parse_date_code(val);
+        if (!p) return null;
+        y = p.y; m = p.m; d = p.d;
+      } else if (val instanceof Date) {
+        y = val.getFullYear(); m = val.getMonth() + 1; d = val.getDate();
+      } else {
+        const s = String(val).trim();
+        let mt = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+        if (mt) { d = +mt[1]; m = +mt[2]; y = +mt[3]; }
+        else if ((mt = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/))) { y = +mt[1]; m = +mt[2]; d = +mt[3]; }
+        else return null;
+      }
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function showImportResult(html, ok) {
+      const box = document.getElementById('rekap-import-result');
+      if (!box) return;
+      box.className = `p-3 rounded-xl border text-xs ${ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`;
+      box.innerHTML = html;
+    }
+
+    function handleExcelImport(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      if (!window.XLSX) { showToast('Library Excel belum termuat. Periksa koneksi internet.', 'error'); return; }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const sheetName = wb.SheetNames.includes('Template Presensi') ? 'Template Presensi' : wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: true, defval: '' });
+          const hIdx = rows.findIndex(r => r.some(c => String(c).trim().toUpperCase() === 'NIY'));
+          if (hIdx < 0) { showImportResult('Kolom <b>NIY</b> tidak ditemukan. Gunakan template yang disediakan.', false); return; }
+          const header = rows[hIdx].map(c => String(c).trim().toLowerCase());
+          const cNiy = header.findIndex(h => h === 'niy');
+          const cTgl = header.findIndex(h => h.startsWith('tanggal'));
+          const cSt = header.findIndex(h => h.startsWith('status'));
+          if (cTgl < 0 || cSt < 0) { showImportResult('Kolom <b>Tanggal</b> atau <b>Status</b> tidak ditemukan. Gunakan template yang disediakan.', false); return; }
+
+          const valid = [], errors = [];
+          rows.slice(hIdx + 1).forEach((r, i) => {
+            const line = hIdx + i + 2;
+            const niy = String(r[cNiy] ?? '').trim();
+            const rawTgl = r[cTgl];
+            const rawSt = String(r[cSt] ?? '').trim();
+            if (!niy && rawTgl === '' && !rawSt) return;
+            const emp = employees.find(x => String(x.niy) === niy);
+            if (!emp) { errors.push(`Baris ${line}: NIY "${niy || '-'}" tidak terdaftar.`); return; }
+            const ds = parseImportDate(rawTgl);
+            if (!ds) { errors.push(`Baris ${line}: tanggal "${rawTgl}" tidak valid.`); return; }
+            const key = rawSt.toLowerCase();
+            if (!(key in IMPORT_STATUS_MAP)) { errors.push(`Baris ${line}: status "${rawSt || '-'}" tidak dikenali.`); return; }
+            valid.push({ niy: emp.niy, ds, status: IMPORT_STATUS_MAP[key] });
+          });
+
+          if (valid.length === 0) {
+            showImportResult(`Tidak ada baris valid untuk diimpor.${errors.length ? '<br>' + errors.slice(0, 8).join('<br>') : ''}`, false);
+            return;
+          }
+          const lateCount = valid.filter(v => v.status === 'Terlambat').length;
+          openConfirmModal(
+            'Impor Presensi dari Excel',
+            `${valid.length} baris valid akan diimpor (${lateCount} data Terlambat)${errors.length ? `, ${errors.length} baris dilewati karena tidak valid` : ''}. Data pada tanggal yang sama akan ditimpa. Lanjutkan?`,
+            () => applyExcelImport(valid, errors, file.name)
+          );
+        } catch (err) {
+          console.error(err);
+          showImportResult('File tidak dapat dibaca. Pastikan formatnya .xlsx atau .xls sesuai template.', false);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function applyExcelImport(valid, errors, fileName) {
+      valid.forEach(({ niy, ds, status }) => {
+        const ym = ds.slice(0, 7);
+        if (!dailyLogs[ym]) dailyLogs[ym] = {};
+        if (!dailyLogs[ym][niy]) dailyLogs[ym][niy] = {};
+        if (!status) delete dailyLogs[ym][niy][ds];
+        else dailyLogs[ym][niy][ds] = status;
+      });
+      recordActivity('EDIT', 'Impor Presensi dari Excel', `${fileName}: ${valid.length} baris`);
+      saveToStorage();
+      closeModal('modal-confirm');
+      refreshAllViews();
+      showImportResult(`<b>${valid.length} baris berhasil diimpor.</b>${errors.length ? `<br>${errors.length} baris dilewati:<br>` + errors.slice(0, 8).join('<br>') + (errors.length > 8 ? `<br>...dan ${errors.length - 8} lainnya.` : '') : ''}`, true);
+      showToast('Impor presensi dari Excel selesai.', 'success');
+    }
+
+    // =========================================================================
+    // 13C. RENDER MENU LAPORAN PERSONAL / PERORANGAN
+    // =========================================================================
+    let personalSelectedNiy = '';
+
+    function renderPersonalReportTab() {
+      const monthSel = document.getElementById('per-month-select');
+      if (monthSel && !monthSel.dataset.init) {
+        monthSel.value = String(new Date().getMonth() + 1).padStart(2, '0');
+        monthSel.dataset.init = '1';
+      }
+      renderPersonalPicker();
+      renderPersonalPreview();
+    }
+
+    function renderPersonalPicker() {
+      const q = (document.getElementById('per-search')?.value || '').trim().toLowerCase();
+      const list = employees
+        .filter(e => e.aktif !== false)
+        .filter(e => !q || (e.nama || '').toLowerCase().includes(q) || String(e.niy).includes(q))
+        .sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
+      const box = document.getElementById('per-picker-list');
+      if (!box) return;
+      if (list.length === 0) {
+        box.innerHTML = `<p class="p-3 text-xs text-slate-500">Nama tidak ditemukan. Coba kata kunci lain.</p>`;
+        return;
+      }
+      box.innerHTML = list.map(e => `
+        <button type="button" onclick="selectPersonalEmployee('${e.niy}')" class="w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 cursor-pointer ${e.niy === personalSelectedNiy ? 'bg-brand-700 text-white' : 'hover:bg-slate-50 text-slate-800'}">
+          <span class="font-semibold truncate">${e.nama}</span>
+          <span class="font-mono shrink-0 ${e.niy === personalSelectedNiy ? 'text-brand-100' : 'text-slate-400'}">${formatNiyDisplay(e.niy)}</span>
+        </button>
+      `).join('');
+    }
+
+    function selectPersonalEmployee(niy) {
+      personalSelectedNiy = niy;
+      renderPersonalPicker();
+      renderPersonalPreview();
+    }
+
+    function getPersonalLateDates() {
+      const month = document.getElementById('per-month-select')?.value || '01';
+      if (!personalSelectedNiy) return [];
+      const logs = getEmployeeMonthLogs(personalSelectedNiy, selectedYear, month);
+      return Object.keys(logs).filter(ds => logs[ds] === 'Terlambat').sort();
+    }
+
+    function renderPersonalPreview() {
+      const month = document.getElementById('per-month-select')?.value || '01';
+      const emp = employees.find(e => e.niy === personalSelectedNiy);
+      const dates = getPersonalLateDates();
+      const bulanLabel = `${BULAN_INDO_MAP[month]} ${selectedYear}`;
+
+      document.getElementById('per-badge-periode').textContent = bulanLabel.toUpperCase();
+      document.getElementById('per-doc-nama').textContent = emp ? emp.nama : '-';
+      document.getElementById('per-doc-niy').textContent = emp ? formatNiyDisplay(emp.niy) : '-';
+      document.getElementById('per-doc-bulan').textContent = bulanLabel;
+      document.getElementById('per-doc-jumlah').textContent = `${dates.length} Kali`;
+      document.getElementById('per-selected-info').textContent = emp
+        ? `Dipilih: ${emp.nama} (${formatNiyDisplay(emp.niy)})`
+        : 'Belum ada nama dipilih. Klik salah satu nama di daftar.';
+
+      const tbody = document.getElementById('per-table-body');
+      if (!emp) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center border border-slate-300 text-slate-500">Pilih nama SDM terlebih dahulu.</td></tr>`;
+      } else if (dates.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center border border-slate-300 text-slate-500">Tidak ada catatan keterlambatan pada bulan ini.</td></tr>`;
+      } else {
+        tbody.innerHTML = dates.map((ds, i) => {
+          const [y, m, d] = ds.split('-').map(Number);
+          const hari = HARI_INDO[new Date(y, m - 1, d).getDay()];
+          return `
+            <tr>
+              <td class="py-2 px-3 border border-slate-300 text-center">${i + 1}</td>
+              <td class="py-2 px-3 border border-slate-300">${hari}</td>
+              <td class="py-2 px-3 border border-slate-300 font-semibold text-slate-900">${formatIndonesianDate(ds)}</td>
+              <td class="py-2 px-3 border border-slate-300 text-center font-bold text-rose-700">Terlambat</td>
+            </tr>`;
+        }).join('');
+      }
+      applySignBlock('per');
+    }
+
+    function copyPersonalCaption() {
+      const emp = employees.find(e => e.niy === personalSelectedNiy);
+      if (!emp) { showToast('Pilih nama SDM terlebih dahulu.', 'error'); return; }
+      const month = document.getElementById('per-month-select')?.value || '01';
+      const dates = getPersonalLateDates();
+      const bulanLabel = `${BULAN_INDO_MAP[month]} ${selectedYear}`;
+      let text = `*LAPORAN KETERLAMBATAN PERORANGAN*\n*STAI ALI BIN ABI THALIB SURABAYA*\nNama: ${emp.nama}\nNIY: ${formatNiyDisplay(emp.niy)}\nBulan: ${bulanLabel}\nJumlah Terlambat: *${dates.length}x*\n\n`;
+      text += dates.length ? dates.map((ds, i) => `${i + 1}. ${formatIndonesianDate(ds)}`).join('\n') + '\n' : `Tidak terdapat catatan keterlambatan pada bulan ini.\n`;
+      text += `\n_Bagian Administrasi Umum dan Kepegawaian STAI Ali bin Abi Thalib_`;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      recordActivity('EXPORT', 'Menyalin Caption WhatsApp Laporan Perorangan', `${emp.nama} - ${bulanLabel}`);
+      showToast('Caption WhatsApp berhasil disalin ke clipboard!', 'success');
+    }
+
+    function getPersonalFileBase() {
+      const emp = employees.find(e => e.niy === personalSelectedNiy);
+      const month = document.getElementById('per-month-select')?.value || '01';
+      const nm = emp ? emp.nama.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') : 'SDM';
+      return `Laporan_Perorangan_${nm}_${BULAN_INDO_MAP[month]}_${selectedYear}`;
+    }
+
+    async function exportPersonalImage(format = 'png') {
+      if (!personalSelectedNiy) { showToast('Pilih nama SDM terlebih dahulu.', 'error'); return; }
+      const card = document.getElementById('personal-capture-card');
+      if (!card || !window.html2canvas) return;
+      showToast(`Memproses gambar ${format.toUpperCase()}...`, 'info');
+      const canvas = await html2canvas(card, { scale: 2, backgroundColor: '#ffffff' });
+      const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+      const link = document.createElement('a');
+      link.download = `${getPersonalFileBase()}.${format}`;
+      link.href = canvas.toDataURL(mime, 0.95);
+      link.click();
+      recordActivity('EXPORT', `Export Laporan Perorangan (${format.toUpperCase()})`, getPersonalFileBase());
+      showToast(`Laporan berhasil disimpan sebagai ${format.toUpperCase()}.`, 'success');
+    }
+
+    async function exportPersonalPDF() {
+      if (!personalSelectedNiy) { showToast('Pilih nama SDM terlebih dahulu.', 'error'); return; }
+      const card = document.getElementById('personal-capture-card');
+      if (!card || !window.html2canvas || !window.jspdf) return;
+      showToast('Memproses dokumen PDF...', 'info');
+      const canvas = await html2canvas(card, { scale: 2, backgroundColor: '#ffffff' });
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth() - 20;
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 10, 10, pdfWidth, pdfHeight);
+      pdf.save(`${getPersonalFileBase()}.pdf`);
+      recordActivity('EXPORT', 'Export Laporan Perorangan PDF', getPersonalFileBase());
+      showToast('Laporan PDF berhasil diunduh.', 'success');
+    }
+
 
     function copyWhatsAppCaption() {
       const period = document.getElementById('report-period-select')?.value || 'ANNUAL';
